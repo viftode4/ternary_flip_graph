@@ -1,0 +1,40 @@
+name: search
+on: {workflow_dispatch: {}}
+jobs:
+  s:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    env:
+      SHARD: ${{ matrix.shard }}
+      PER_PROC_SECONDS: "17400"
+    steps:
+      - uses: actions/checkout@v4
+      - name: free disk
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
+      - name: build
+        run: make -j4 flip_graph validate_schemes
+      - name: search 4 seeds, target rank 22
+        run: |
+          set -u
+          mkdir -p out
+          for i in 0 1 2 3; do
+            seed=$((SHARD*10+i+1))
+            d=out/s$seed; mkdir -p $d
+            (cd $d && timeout $PER_PROC_SECONDS ../../flip_graph -n1 3 -n2 3 -n3 3 --ring ZT --count 1 --threads 1 --seed $seed --target-rank 22 --output-path out --top-count 3 > run.log 2>&1; echo "rc=$?" >> run.log) &
+          done
+          wait
+          for f in out/s*/run.log; do echo "$f best=$(grep -o 'best rank: [0-9]*' $f | awk '{print $3}' | sort -n | head -1) $(tail -1 $f)"; done | tee out/summary.txt
+      - name: validate any rank-22 file
+        if: always()
+        run: |
+          for f in $(find out -name '*m22*' -type f); do echo "== $f"; ./validate_schemes -i "$f" -f int -m 2>&1 | tail -5 || true; done | tee out/validate.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-${{ matrix.shard }}
+          path: out
+          retention-days: 3
