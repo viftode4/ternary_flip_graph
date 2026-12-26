@@ -1,5 +1,5 @@
 name: search
-on: {workflow_dispatch: {}}
+on: {push: {branches: [h9-rank22-search]}, workflow_dispatch: {}}
 jobs:
   s:
     runs-on: ubuntu-24.04
